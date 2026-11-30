@@ -15,7 +15,7 @@ const DISCORD_CDN = "https://cdn.discordapp.com/";
 
 /** プロキシを許可するDiscord CDNアセット種別 (それ以外は404) */
 const ALLOWED_PATH =
-  /^(?:avatars|embed\/avatars|clan-badges|banners|avatar-decoration-presets|nameplates|role-icons|emojis)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.(?:png|webp|gif|jpe?g|apng)$/;
+  /^(?:avatars|embed\/avatars|clan-badges|banners|avatar-decoration-presets|nameplates|role-icons|emojis|assets\/collectibles)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.(?:png|webp|gif|jpe?g|apng)$/;
 
 /** 上流へ素通ししてよいクエリパラメータ (サイズ指定などDiscord CDNの公式パラメータ) */
 const ALLOWED_QUERY_KEY = /^(?:size|publisher_restricted|passthrough)$/;
@@ -23,7 +23,7 @@ const ALLOWED_QUERY_KEY = /^(?:size|publisher_restricted|passthrough)$/;
 /** メモリキャッシュ: 合計128MiBまで (メモリ1Gi制限の~12%)。TTL 24時間 */
 const CACHE_BUDGET_BYTES = 128 * 1024 * 1024;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-/** 1枚あたりのキャッシュ上限 (超える画像はキャッシュせず素通し) */
+/** 1枚あたりのキャッシュ上限 (超える画像はキャッシュせず素通しする) */
 const CACHE_MAX_BYTES = 512 * 1024;
 
 /** 画像プロキシのレート制限 (IPごと 10分あたり2400リクエスト)。NGINX側でもキャッシュする */
@@ -39,7 +39,10 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 let cacheBytes = 0;
 /** 同一URLへの同時fetchを1つにまとめる */
-const inFlight = new Map<string, Promise<{ body: Buffer; contentType: string } | null>>();
+const inFlight = new Map<
+  string,
+  Promise<{ body: Buffer; contentType: string; cacheable: boolean } | null>
+>();
 
 function cacheGet(key: string): CacheEntry | null {
   const hit = cache.get(key);
@@ -68,8 +71,11 @@ function cacheSet(key: string, entry: CacheEntry): void {
   cacheBytes += entry.body.length;
 }
 
-/** 上流 (Discord CDN) から取得。同一URLの同時リクエストは1つのfetchにまとめる */
-function fetchUpstream(upstreamUrl: string): Promise<{ body: Buffer; contentType: string } | null> {
+/** 上流 (Discord CDN) から取得。同一URLの同時リクエストは1つのfetchにまとめる。
+ * 大きい画像は cacheable=false で返す (404にはしない) */
+function fetchUpstream(
+  upstreamUrl: string,
+): Promise<{ body: Buffer; contentType: string; cacheable: boolean } | null> {
   const existing = inFlight.get(upstreamUrl);
   if (existing) return existing;
 
@@ -77,8 +83,12 @@ function fetchUpstream(upstreamUrl: string): Promise<{ body: Buffer; contentType
     const upstream = await fetch(upstreamUrl, { signal: AbortSignal.timeout(10_000) });
     if (!upstream.ok || !upstream.body) return null;
     const body = Buffer.from(await upstream.arrayBuffer());
-    if (body.length === 0 || body.length > CACHE_MAX_BYTES) return null;
-    return { body, contentType: upstream.headers.get("Content-Type") ?? "image/webp" };
+    if (body.length === 0) return null;
+    return {
+      body,
+      contentType: upstream.headers.get("Content-Type") ?? "image/webp",
+      cacheable: body.length <= CACHE_MAX_BYTES,
+    };
   })().finally(() => inFlight.delete(upstreamUrl));
 
   inFlight.set(upstreamUrl, promise);
@@ -121,7 +131,8 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
     const fetched = await fetchUpstream(`${DISCORD_CDN}${cacheKey}`);
     if (!fetched) return c.text("Not Found", 404);
 
-    cacheSet(cacheKey, { ...fetched, expiresAt: Date.now() + CACHE_TTL_MS });
+    if (fetched.cacheable)
+      cacheSet(cacheKey, { body: fetched.body, contentType: fetched.contentType, expiresAt: Date.now() + CACHE_TTL_MS });
     return new Response(fetched.body, {
       status: 200,
       headers: {
