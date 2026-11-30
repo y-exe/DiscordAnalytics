@@ -15,7 +15,7 @@ const DISCORD_CDN = "https://cdn.discordapp.com/";
 
 /** プロキシを許可するDiscord CDNアセット種別 (それ以外は404) */
 const ALLOWED_PATH =
-  /^(?:avatars|embed\/avatars|clan-badges|banners|avatar-decoration-presets|nameplates|role-icons|emojis|assets\/collectibles)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.(?:png|webp|gif|jpe?g|apng)$/;
+  /^(?:avatars|embed\/avatars|clan-badges|banners|avatar-decoration-presets|nameplates|role-icons|emojis|assets\/collectibles)\/[A-Za-z0-9_~!$&'()*+,;=:@.%-]+(?:\/[A-Za-z0-9_~!$&'()*+,;=:@.%-]+)*\.(?:png|webp|gif|jpe?g|apng)$/;
 
 /** 上流へ素通ししてよいクエリパラメータ (サイズ指定などDiscord CDNの公式パラメータ) */
 const ALLOWED_QUERY_KEY = /^(?:size|publisher_restricted|passthrough)$/;
