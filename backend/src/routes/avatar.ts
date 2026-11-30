@@ -101,7 +101,9 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
   app.get("/avatar/*", async (c: Context) => {
     const relPath = c.req.path.slice("/avatar/".length);
     // パストラバーサルと許可外アセットを拒否 (open proxy化を防ぐ)
-    if (relPath.includes("..") || !ALLOWED_PATH.test(relPath)) {
+    // NOTE: "buffering..." のような ".." を含むslugが実在するためセグメント単位で判定する
+    const isTraversal = relPath.split("/").some((s) => s === "." || s === "..");
+    if (isTraversal || !ALLOWED_PATH.test(relPath)) {
       return c.text("Not Found", 404);
     }
     // 帯域のabuse対策 (NGINX側でキャッシュするため実質は初回のみ到達)
