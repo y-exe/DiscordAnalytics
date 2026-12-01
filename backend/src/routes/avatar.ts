@@ -12,6 +12,9 @@ import type { AppEnv } from "../types";
 import type { RouteHelpers } from "./context";
 
 const DISCORD_CDN = "https://cdn.discordapp.com/";
+/** 予備ホスト。cdn.discordapp.com の assets/collectibles 配下は ".." を含むslug
+ * (buffering... 等) を400で拒否するが、メディアプロキシ側では配信されている */
+const MEDIA_PROXY_CDN = "https://media.discordapp.net/";
 
 /** プロキシを許可するDiscord CDNアセット種別 (それ以外は404) */
 const ALLOWED_PATH =
@@ -72,7 +75,9 @@ function cacheSet(key: string, entry: CacheEntry): void {
 }
 
 /** 上流 (Discord CDN) から取得。同一URLの同時リクエストは1つのfetchにまとめる。
- * 大きい画像は cacheable=false で返す (404にはしない) */
+ * 大きい画像は cacheable=false で返す (404にはしない)。
+ * 本家CDNで失敗したらメディアプロキシにフォールバックする
+ * (collectiblesの一部はcdn側で400、media側では配信されており相互補完の関係) */
 function fetchUpstream(
   upstreamUrl: string,
 ): Promise<{ body: Buffer; contentType: string; cacheable: boolean } | null> {
@@ -80,15 +85,25 @@ function fetchUpstream(
   if (existing) return existing;
 
   const promise = (async () => {
-    const upstream = await fetch(upstreamUrl, { signal: AbortSignal.timeout(10_000) });
-    if (!upstream.ok || !upstream.body) return null;
-    const body = Buffer.from(await upstream.arrayBuffer());
-    if (body.length === 0) return null;
-    return {
-      body,
-      contentType: upstream.headers.get("Content-Type") ?? "image/webp",
-      cacheable: body.length <= CACHE_MAX_BYTES,
-    };
+    const hosts = [DISCORD_CDN, MEDIA_PROXY_CDN];
+    for (let i = 0; i < hosts.length; i++) {
+      try {
+        const upstream = await fetch(`${hosts[i]}${upstreamUrl}`, {
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!upstream.ok || !upstream.body) continue;
+        const body = Buffer.from(await upstream.arrayBuffer());
+        if (body.length === 0) continue;
+        return {
+          body,
+          contentType: upstream.headers.get("Content-Type") ?? "image/webp",
+          cacheable: body.length <= CACHE_MAX_BYTES,
+        };
+      } catch {
+        // タイムアウト等は次のホストへ
+      }
+    }
+    return null;
   })().finally(() => inFlight.delete(upstreamUrl));
 
   inFlight.set(upstreamUrl, promise);
