@@ -145,7 +145,7 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
       });
     }
 
-    const fetched = await fetchUpstream(`${DISCORD_CDN}${cacheKey}`);
+    const fetched = await fetchUpstream(cacheKey);
     if (!fetched) return c.text("Not Found", 404);
 
     if (fetched.cacheable)
