@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AIChatView from "@/components/views/AIChatView";
+import ApologyNotice from "@/components/views/ApologyNotice";
 import { getGuildBaseUrl, getGuildContext } from "@/lib/guild-context";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,6 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AIPage() {
   const guild = await getGuildContext();
   return (
-    <AIChatView guildId={guild.guildId} guildIcon={guild.iconUrl ? `/guild-icon?s=128` : null} />
+    <>
+      <ApologyNotice />
+      <AIChatView
+        guildId={guild.guildId}
+        guildIcon={guild.iconUrl ? `/guild-icon?s=128` : null}
+      />
+    </>
   );
 }
