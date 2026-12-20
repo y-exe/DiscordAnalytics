@@ -75,10 +75,10 @@ async function schemaSummary(pool: Pool): Promise<string> {
   const { rows } = await pool.query<{ table_name: string; column_name: string; data_type: string }>(
     `SELECT table_name, column_name, data_type
      FROM information_schema.columns
-     WHERE table_schema = 'public'
+     WHERE table_schema = ANY($2::text[])
        AND table_name = ANY($1::text[])
      ORDER BY table_name, ordinal_position`,
-    [[...AI_ALLOWED_TABLES]],
+    [[...AI_ALLOWED_TABLES], ["public", "ai"]],
   );
   const tables = new Map<string, string[]>();
   for (const row of rows) {
@@ -217,6 +217,7 @@ export async function prepareAIChat(
   const toolCtx: ToolContext = {
     agent: { agentSocket: deps.cfg.ai.agentSocket },
     readOnlyPool: deps.getReadOnlyPool(),
+    guildId: guild.guildId,
   };
   const toolDefs = getToolDefinitions(toolCtx);
 

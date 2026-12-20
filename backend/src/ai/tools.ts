@@ -4,7 +4,7 @@
  * - run_command: agentコンテナ (秘密なし) 内でのシェル実行
  * - web_search: DuckDuckGo検索
  */
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { runAgentCommand, type AgentConfig } from "./agentClient";
 import { webSearch } from "./websearch";
 import { planRelationViolation } from "./dbScope";
@@ -14,6 +14,8 @@ export interface ToolContext {
   agent: AgentConfig;
   /** AI専用の読み取り専用プール (未設定ならdb_query無効) */
   readOnlyPool: Pool | null;
+  /** db_queryの参照範囲を固定するギルドID (aiスキーマのビューがこれで絞る) */
+  guildId?: string;
   signal?: AbortSignal;
 }
 
@@ -117,27 +119,44 @@ function genericDbError(message: string): string {
 }
 
 /**
- * 指定SQLを実行し、AI向けの結果テキストを組み立てる。
+ * 指定SQLを実行し、AI向けの結果テキストを組み立てる。実行はギルド固定の
+ * トランザクションで行う: AI専用ロールの search_path (ai) にあるビューが
+ * current_setting('app.current_guild') で参照範囲を「そのギルドでサイトに
+ * 個別表示しているチャンネル」に限定する (非公開チャンネルの行・本文列は不可視)。
  * 実行前に EXPLAIN (FORMAT JSON) で参照テーブルを検査し、許可リスト外
  * (tokumei等の他アプリテーブル) へのアクセスを拒否する。
  */
-export async function executeDbQuery(pool: Pool, sql: string): Promise<ToolResult> {
+export async function executeDbQuery(
+  pool: Pool,
+  sql: string,
+  guildId?: string,
+): Promise<ToolResult> {
   const denied = validateReadOnlySql(sql);
   if (denied) return { output: `Error: ${denied}`, summary: "DB (拒否)" };
 
-  let plan: unknown;
+  let client: PoolClient;
   try {
-    const explained = await pool.query(`EXPLAIN (FORMAT JSON) ${sql}`);
-    plan = (explained.rows[0] as Record<string, unknown> | undefined)?.["QUERY PLAN"];
+    client = await pool.connect();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { output: genericDbError(message), summary: "DB (エラー)" };
   }
-  const violation = planRelationViolation(plan);
-  if (violation) return { output: `Error: ${violation}`, summary: "DB (拒否)" };
-
   try {
-    const { rows } = await pool.query(sql);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_guild', $1, true)", [guildId ?? ""]);
+
+    let plan: unknown;
+    try {
+      const explained = await client.query(`EXPLAIN (FORMAT JSON) ${sql}`);
+      plan = (explained.rows[0] as Record<string, unknown> | undefined)?.["QUERY PLAN"];
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { output: genericDbError(message), summary: "DB (エラー)" };
+    }
+    const violation = planRelationViolation(plan);
+    if (violation) return { output: `Error: ${violation}`, summary: "DB (拒否)" };
+
+    const { rows } = await client.query(sql);
     if (rows.length === 0) {
       return { output: "0 rows", summary: `DB: ${oneLine(sql)}` };
     }
@@ -164,6 +183,11 @@ export async function executeDbQuery(pool: Pool, sql: string): Promise<ToolResul
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { output: genericDbError(message), summary: "DB (エラー)" };
+  } finally {
+    try {
+      await client.query("ROLLBACK");
+    } catch {}
+    client.release();
   }
 }
 
@@ -287,7 +311,7 @@ export async function executeTool(
     case "db_query": {
       if (!ctx.readOnlyPool)
         return { output: "Error: db_query is disabled in this environment", summary: "DB (無効)" };
-      return executeDbQuery(ctx.readOnlyPool, String(args?.sql ?? ""));
+      return executeDbQuery(ctx.readOnlyPool, String(args?.sql ?? ""), ctx.guildId);
     }
     case "run_command":
       return executeRunCommand(
