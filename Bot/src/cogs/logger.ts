@@ -97,8 +97,10 @@ export function loadLogger(client: Client, pool: Pool): void {
       await ensureMember(message);
       await pool.query(
         `
-        INSERT INTO messages (message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO messages (
+          message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count, content, attachments
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (message_id) DO NOTHING
         `,
         [
@@ -109,6 +111,8 @@ export function loadLogger(client: Client, pool: Pool): void {
           message.createdAt,
           message.author.bot,
           message.content.length,
+          message.content || null,
+          JSON.stringify(message.attachments.map((a) => a.url)),
         ],
       );
     } catch (error) {

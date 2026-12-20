@@ -189,7 +189,9 @@ async function saveToDb(pool: Pool, messages: unknown[][], users: unknown[][]): 
       await batchExecute(
         tx,
         `
-        INSERT INTO messages (message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count)
+        INSERT INTO messages (
+          message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count, content, attachments
+        )
         VALUES`,
         filteredMessages,
         {
@@ -200,7 +202,9 @@ async function saveToDb(pool: Pool, messages: unknown[][], users: unknown[][]): 
             guild_id = EXCLUDED.guild_id,
             created_at = EXCLUDED.created_at,
             is_bot = EXCLUDED.is_bot,
-            char_count = EXCLUDED.char_count`,
+            char_count = EXCLUDED.char_count,
+            content = EXCLUDED.content,
+            attachments = EXCLUDED.attachments`,
         },
       );
     }
@@ -332,6 +336,8 @@ async function scanMessageSourceOnce(
         msg.createdAt,
         msg.author.bot,
         msg.content.length,
+        msg.content || null,
+        JSON.stringify(msg.attachments.map((a) => a.url)),
       ]);
 
       if (!userData.has(msg.author.id)) {
