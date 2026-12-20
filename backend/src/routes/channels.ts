@@ -349,7 +349,7 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
 
     // チャンネル情報と、スレッド ("親板 / スレ名" 形式) を親チャンネルへ集約するマッピング
     const { rows: channelRows } = await pool.query(
-      "SELECT channel_id, name, category_name, position FROM channels WHERE guild_id = $1 AND is_active = TRUE",
+      "SELECT channel_id, name, category_name, category_id, position FROM channels WHERE guild_id = $1 AND is_active = TRUE",
       [guild.guildId],
     );
     const rows = channelRows as Array<Record<string, unknown>>;
@@ -365,21 +365,28 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
       cache.set(ckey, emptyPayload, ttl);
       return jsonResponse(emptyPayload, 200, headers);
     }
-
-    const parentIdOf = buildThreadParentMap(rows);
-    // 集約エントリは getChannelScopeIds で集約対象のチャンネルID一覧を取得
-    // (通常チャンネルは scopeIds = null が正常で、targetIds は実チャンネル+スレッド)
-    const scopeIds = isAggregatedEntry ? await getChannelScopeIds(pool, guild, channelId) : null;
-    if (scopeIds instanceof Response || (isAggregatedEntry && scopeIds === null)) {
+    // 集約カテゴリ配下 (個別表示対象外) のチャンネルは総合への合算に含めるのみで、
+    // 個別の統計は開示しない (channelStats の個別表示条件と同じ判定)
+    if (
+      !isAggregatedEntry &&
+      isAggregatedChannelRow(self, guild.displayConfig.privateChatCategoryIds)
+    ) {
       cache.set(ckey, emptyPayload, ttl);
       return jsonResponse(emptyPayload, 200, headers);
     }
-    const targetIds = scopeIds ?? [
-      channelId,
-      ...[...parentIdOf.entries()]
-        .filter(([, parent]) => parent === channelId)
-        .map(([child]) => child),
-    ];
+
+    const parentIdOf = buildThreadParentMap(rows);
+    // 可視性検査: 集約エントリ・通常チャンネルの両方で getChannelScopeIds を通す。
+    // ホワイトリスト外・非表示指定のチャンネルは拒否され、チャンネルIDの直指定では
+    // 非公開チャンネル (プラチャ等) の統計を開示しない。通常チャンネルの戻り値は
+    // 実チャンネル+スレッド、集約エントリは集約対象のチャンネルID一覧。
+    const scopeIds = await getChannelScopeIds(pool, guild, channelId);
+    if (scopeIds instanceof Response || scopeIds === null) {
+      // 非表示チャンネルの存在を示唆しないよう空ペイロードで応答する
+      cache.set(ckey, emptyPayload, ttl);
+      return jsonResponse(emptyPayload, 200, headers);
+    }
+    const targetIds = scopeIds;
 
     const baseParams: unknown[] = [guild.guildId, targetIds];
     let periodFilter = "";

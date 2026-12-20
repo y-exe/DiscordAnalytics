@@ -16,6 +16,7 @@ const { SafeDiskCache } = await import("../src/safeCache");
 const adminAuth = await import("../src/adminAuth");
 const { createApp } = await import("../src/api");
 const { validateReadOnlySql } = await import("../src/ai/tools");
+const { planRelationViolation } = await import("../src/ai/dbScope");
 const { sanitizeHistory, MAX_HISTORY_MESSAGES } = await import("../src/ai/chatService");
 const { createAdminSession, ADMIN_COOKIE_NAME } = adminAuth;
 
@@ -38,7 +39,7 @@ function withAiEnv(): () => void {
   process.env.AI_RATE_LIMIT_PER_10MIN = "20";
   process.env.AI_DAILY_LIMIT_PER_IP = "100";
   process.env.AI_DAILY_LIMIT_GLOBAL = "1000";
-  delete process.env.AI_REQUIRE_ADMIN; // 既定 (一般開放) に揃える
+  process.env.AI_REQUIRE_ADMIN = "false"; // 公開挙動のテスト用に明示的に一般開放にする (既定は管理者限定)
   delete process.env.AI_ENABLED; // 既定 (有効) に揃える
   process.env.GUILD_ID = "987654321";
   return () => {
@@ -120,6 +121,29 @@ test("db_queryは読み取り専用クエリのみ許可する", () => {
     null,
   );
   assert.notEqual(validateReadOnlySql("COPY messages TO '/tmp/x'"), null);
+});
+
+test("EXPLAINプランの参照テーブルは許可リストのみ許す", () => {
+  const plan = [{ Plan: { "Relation Name": "messages", Plans: [{ "Relation Name": "users" }] } }];
+  assert.equal(planRelationViolation(plan), null);
+});
+
+test("EXPLAINプランに許可外テーブル (tokumei等の他アプリデータ) があれば拒否する", () => {
+  const plan = [{ Plan: { "Relation Name": "messages", Plans: [{ "Relation Name": "v2_posts" }] } }];
+  assert.match(String(planRelationViolation(plan)), /v2_posts/);
+  const plan2 = [{ Plan: { "Relation Name": "anonymous_messages" } }];
+  assert.match(String(planRelationViolation(plan2)), /anonymous_messages/);
+});
+
+test("AI_REQUIRE_ADMIN未設定なら管理者限定が既定 (secure by default)", async () => {
+  const restore = withAiEnv();
+  delete process.env.AI_REQUIRE_ADMIN;
+  try {
+    const cfg = await config.loadConfig();
+    assert.equal(cfg.ai.requireAdmin, true);
+  } finally {
+    restore();
+  }
 });
 
 test("履歴は件数・文字数上限で切り詰められる", () => {

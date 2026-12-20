@@ -5,6 +5,7 @@ import {
   buildThreadParentMap,
   channelDisplayNameSql,
   isAggregatedChannelRow,
+  visibleChannelIdSet,
 } from "../src/channelGrouping";
 
 describe("isAggregatedChannelRow (ラベル総合への集約判定)", () => {
@@ -82,5 +83,57 @@ describe("SQL断片", () => {
     expect(sql).toContain("c.name LIKE '% / %'");
     expect(sql).toContain("btrim(split_part(c.name, '/', 1))");
     expect(sql).toContain("ELSE c.name");
+  });
+});
+
+describe("visibleChannelIdSet (内訳集計対象の絞り込み)", () => {
+  const display = {
+    whitelistChannelIds: ["10", "11"],
+    hiddenChannelIds: [],
+    privateChatCategoryIds: ["100"],
+  };
+
+  test("ホワイトリスト内かつ個別表示カテゴリ配下のみ許可する", () => {
+    const rows = [
+      { channel_id: 10, name: "公開A", category_id: 100, category_name: "一般" },
+      { channel_id: 11, name: "公開B", category_id: 200, category_name: "内部" },
+      { channel_id: 12, name: "非公開", category_id: 100, category_name: "一般" },
+    ];
+    const ids = visibleChannelIdSet(rows, display);
+    expect(ids.has("10")).toBe(true);
+    expect(ids.has("11")).toBe(false);
+    expect(ids.has("12")).toBe(false);
+  });
+
+  test("個別表示チャンネル直下のスレッドは許可に含める", () => {
+    const rows = [
+      { channel_id: 10, name: "公開A", category_id: 100, category_name: "一般" },
+      { channel_id: 30, name: "公開A / スレ", category_id: 100, category_name: "一般" },
+    ];
+    const ids = visibleChannelIdSet(rows, display);
+    expect(ids.has("30")).toBe(true);
+  });
+
+  test("非表示チャンネル直下のスレッドは許可しない", () => {
+    const rows = [
+      { channel_id: 12, name: "非公開", category_id: 100, category_name: "一般" },
+      { channel_id: 31, name: "非公開 / スレ", category_id: 100, category_name: "一般" },
+    ];
+    const ids = visibleChannelIdSet(rows, display);
+    expect(ids.has("31")).toBe(false);
+  });
+
+  test("ホワイトリスト未設定時は非表示指定のみ除外する", () => {
+    const rows = [
+      { channel_id: 50, name: "表示", category_id: 100, category_name: "一般" },
+      { channel_id: 51, name: "非表示", category_id: 100, category_name: "一般" },
+    ];
+    const ids = visibleChannelIdSet(rows, {
+      whitelistChannelIds: [],
+      hiddenChannelIds: ["51"],
+      privateChatCategoryIds: ["100"],
+    });
+    expect(ids.has("50")).toBe(true);
+    expect(ids.has("51")).toBe(false);
   });
 });

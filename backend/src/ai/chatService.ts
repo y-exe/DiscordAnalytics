@@ -10,6 +10,7 @@
 import type { Pool } from "pg";
 import { runChat, type ChatMessage } from "./deepseek";
 import { executeTool, getToolDefinitions, type ToolContext } from "./tools";
+import { AI_ALLOWED_TABLES } from "./dbScope";
 import type { AppConfig } from "../config";
 
 /** クライアントから受け入れる履歴の上限 (メッセージ数 / 1件あたり文字数 / 合計文字数) */
@@ -75,9 +76,9 @@ async function schemaSummary(pool: Pool): Promise<string> {
     `SELECT table_name, column_name, data_type
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name NOT LIKE 'pg_%'
-       AND table_name NOT LIKE 'backfill%'
+       AND table_name = ANY($1::text[])
      ORDER BY table_name, ordinal_position`,
+    [[...AI_ALLOWED_TABLES]],
   );
   const tables = new Map<string, string[]>();
   for (const row of rows) {

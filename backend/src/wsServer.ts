@@ -64,7 +64,7 @@ export function startWsServer(): void {
       getReadOnlyPool: () => {
         if (!readOnlyPool) {
           try {
-            readOnlyPool = createReadOnlyPool(runtime.config.dbDsn);
+            readOnlyPool = createReadOnlyPool(runtime.config.aiDbDsn || runtime.config.dbDsn);
           } catch {
             return null;
           }

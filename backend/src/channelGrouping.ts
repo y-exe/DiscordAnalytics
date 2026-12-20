@@ -73,3 +73,38 @@ export function buildThreadParentMap(rows: ChannelRowLike[]): Map<string, string
   }
   return parentIdOf;
 }
+
+/**
+ * 個別表示対象のチャンネルID集合 (ユーザー別内訳・関係グラフ等の集計対象を絞る)。
+ * - ホワイトリスト設定時はそのチャンネルのみ、未設定時は非表示指定を除く全チャンネル
+ * - 集約カテゴリ (privateChatCategoryIds) 外のチャンネルは「ラベル総合」に集約されるため除外
+ *   (channelStats の個別表示条件と同じ判定)
+ * - 個別表示チャンネル直下のスレッドは親に紐づくため許可に含める
+ * プラチャ等の非公開チャンネルの活動を内訳集計から漏らさないための共用ヘルパー。
+ */
+export function visibleChannelIdSet(
+  rows: ChannelRowLike[],
+  display: {
+    whitelistChannelIds: readonly string[];
+    hiddenChannelIds: readonly string[];
+    privateChatCategoryIds: readonly string[];
+  },
+): Set<string> {
+  const whitelist = new Set(display.whitelistChannelIds);
+  const hidden = new Set(display.hiddenChannelIds);
+  const ids = new Set(
+    rows
+      .filter(
+        (row) =>
+          (whitelist.size > 0
+            ? whitelist.has(String(row.channel_id))
+            : !hidden.has(String(row.channel_id))) &&
+          !isAggregatedChannelRow(row, display.privateChatCategoryIds),
+      )
+      .map((row) => String(row.channel_id)),
+  );
+  for (const [child, parent] of buildThreadParentMap(rows)) {
+    if (ids.has(parent)) ids.add(child);
+  }
+  return ids;
+}

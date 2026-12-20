@@ -32,7 +32,7 @@ export interface AIConfig {
   baseUrl: string;
   /** agentコンテナのUnix socket。空ならrun_commandはローカル実行 (開発用) */
   agentSocket: string;
-  /** trueなら管理者セッションのみ利用可能 (既定は一般開放) */
+  /** trueなら管理者セッションのみ利用可能 (既定true。公開する場合は明示的にfalseを設定) */
   requireAdmin: boolean;
   /** IPごとの10分あたりメッセージ上限 */
   rateLimitPer10Min: number;
@@ -49,6 +49,8 @@ export interface AppConfig {
   /** 公開サイトのリクエストHost (ウォーマーの内部リクエストがギルド解決に使う) */
   publicHost: string;
   dbDsn: string;
+  /** AI db_query専用DSN (analyticsテーブルのみSELECT可能なロール)。未設定ならdbDsnへフォールバック */
+  aiDbDsn: string;
   apiSecret: string;
   /** Caddy on-demand TLS askエンドポイントの共有トークン。空ならtoken認証を無効化 */
   caddyAskToken: string;
@@ -263,7 +265,8 @@ export async function loadConfig(options: ConfigLoadOptions = {}): Promise<AppCo
     model: (process.env.AI_MODEL || "deepseek-chat").trim(),
     baseUrl: (process.env.AI_BASE_URL || "https://api.deepseek.com").trim(),
     agentSocket: (process.env.AI_AGENT_SOCKET || "").trim(),
-    requireAdmin: (process.env.AI_REQUIRE_ADMIN ?? "false").toLowerCase() === "true",
+    /** 共有DBで他アプリのテーブルを読ませないため、既定は管理者限定 (secure by default) */
+    requireAdmin: (process.env.AI_REQUIRE_ADMIN ?? "true").toLowerCase() !== "false",
     rateLimitPer10Min: intEnv(process.env.AI_RATE_LIMIT_PER_10MIN, 20),
     dailyLimitPerIp: intEnv(process.env.AI_DAILY_LIMIT_PER_IP, 100),
     dailyLimitGlobal: intEnv(process.env.AI_DAILY_LIMIT_GLOBAL, 1000),
@@ -280,6 +283,7 @@ export async function loadConfig(options: ConfigLoadOptions = {}): Promise<AppCo
     ),
     publicHost: (process.env.PUBLIC_REQUEST_HOST || "").trim(),
     dbDsn: await adjustDbDsn(rawDsn, options),
+    aiDbDsn: process.env.AI_DB_DSN ? await adjustDbDsn(process.env.AI_DB_DSN, options) : "",
     apiSecret,
     caddyAskToken: (process.env.CADDY_ASK_TOKEN || "").trim(),
     adminSessionSecret,

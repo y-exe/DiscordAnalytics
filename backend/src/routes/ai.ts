@@ -29,7 +29,7 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
   const getReadOnlyPool = (): Pool | null => {
     if (!readOnlyPool) {
       try {
-        readOnlyPool = createReadOnlyPool(cfg.dbDsn);
+        readOnlyPool = createReadOnlyPool(cfg.aiDbDsn || cfg.dbDsn);
       } catch {
         return null;
       }

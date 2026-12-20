@@ -32,6 +32,7 @@ import {
   readBodyCapped,
 } from "../http";
 import { dashboardBaseUrl, normalizeHost } from "../guilds";
+import { visibleChannelIdSet } from "../channelGrouping";
 import { longestMessage } from "./dialog-extras";
 import type { AppEnv } from "../types";
 import type { RouteHelpers } from "./context";
@@ -347,6 +348,18 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
       rankParams,
     );
 
+    // チャンネル別の内訳 (top10・最長メッセージ) は個別表示対象のチャンネルと
+    // そのスレッドのみを対象にする (プラチャ等の非公開チャンネルの活動は開示しない)
+    const { rows: scopeChannelRows } = await pool.query(
+      "SELECT channel_id, name, category_id, category_name FROM channels WHERE guild_id = $1 AND is_active = TRUE",
+      [guild.guildId],
+    );
+    const channelScopeParams: unknown[] = [
+      ...baseParams,
+      [...visibleChannelIdSet(scopeChannelRows as Array<Record<string, unknown>>, guild.displayConfig)],
+    ];
+    const channelScopeIdx = channelScopeParams.length;
+
     const [dailyRes, channelsRes, dowRes, hoursRes, longest] = await Promise.all([
       pool.query(
         `SELECT DATE(created_at AT TIME ZONE 'Asia/Tokyo') AS d, count(*) AS c, COALESCE(sum(char_count), 0) AS chars
@@ -358,8 +371,9 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
         `SELECT m.channel_id, c.name, count(*) AS c
          FROM messages m JOIN channels c ON c.channel_id = m.channel_id AND c.guild_id = m.guild_id
          WHERE m.guild_id = $1 AND m.user_id = $2 AND m.is_bot = FALSE ${periodFilter}
+           AND m.channel_id = ANY($${channelScopeIdx}::bigint[])
          GROUP BY m.channel_id, c.name ORDER BY c DESC LIMIT 10`,
-        baseParams,
+        channelScopeParams,
       ),
       pool.query(
         `SELECT EXTRACT(DOW FROM created_at AT TIME ZONE 'Asia/Tokyo') AS dow, count(*) AS c
@@ -371,11 +385,11 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
          FROM messages WHERE guild_id = $1 AND user_id = $2 AND is_bot = FALSE ${periodFilter} GROUP BY hour`,
         baseParams,
       ),
-      // ポップアップ用: このメンバーの最長メッセージ (チャンネル名付き)
+      // ポップアップ用: このメンバーの最長メッセージ (チャンネル名付き・個別表示チャンネルのみ)
       longestMessage(
         pool,
-        `m.guild_id = $1 AND m.user_id = $2 AND m.is_bot = FALSE ${periodFilter.replaceAll("created_at", "m.created_at")}`,
-        baseParams,
+        `m.guild_id = $1 AND m.user_id = $2 AND m.is_bot = FALSE ${periodFilter.replaceAll("created_at", "m.created_at")} AND m.channel_id = ANY($${channelScopeIdx}::bigint[])`,
+        channelScopeParams,
         { withChannelName: true },
       ),
     ]);

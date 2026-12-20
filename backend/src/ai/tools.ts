@@ -7,6 +7,7 @@
 import type { Pool } from "pg";
 import { runAgentCommand, type AgentConfig } from "./agentClient";
 import { webSearch } from "./websearch";
+import { planRelationViolation } from "./dbScope";
 import type { ToolDefinition } from "./deepseek";
 
 export interface ToolContext {
@@ -92,10 +93,25 @@ function oneLine(text: string, max = 70): string {
   return text.replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-/** 指定SQLを実行し、AI向けの結果テキストを組み立てる */
-async function executeDbQuery(pool: Pool, sql: string): Promise<ToolResult> {
+/**
+ * 指定SQLを実行し、AI向けの結果テキストを組み立てる。
+ * 実行前に EXPLAIN (FORMAT JSON) で参照テーブルを検査し、許可リスト外
+ * (tokumei等の他アプリテーブル) へのアクセスを拒否する。
+ */
+export async function executeDbQuery(pool: Pool, sql: string): Promise<ToolResult> {
   const denied = validateReadOnlySql(sql);
   if (denied) return { output: `Error: ${denied}`, summary: "DB (拒否)" };
+
+  let plan: unknown;
+  try {
+    const explained = await pool.query(`EXPLAIN (FORMAT JSON) ${sql}`);
+    plan = (explained.rows[0] as Record<string, unknown> | undefined)?.["QUERY PLAN"];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { output: `SQL error: ${message}`, summary: "DB (エラー)" };
+  }
+  const violation = planRelationViolation(plan);
+  if (violation) return { output: `Error: ${violation}`, summary: "DB (拒否)" };
 
   try {
     const { rows } = await pool.query(sql);
@@ -179,8 +195,9 @@ export function getToolDefinitions(ctx: ToolContext): ToolDefinition[] {
         description:
           "Query the analytics database (PostgreSQL, READ-ONLY). Only SELECT/WITH/TABLE/EXPLAIN statements, single statement, no semicolons. " +
           "Use this to answer anything about this Discord server: message counts, rankings, trends, channels, members, activity by hour/day, etc. " +
-          "Tables: messages (message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count), users (user_id, display_name, username, avatar_url), " +
-          "channels (channel_id, name, category_name, category_id, is_active, guild_id), guild_members (guild_id, user_id, display_name...). " +
+          "Allowed tables only: messages (message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count), users (user_id, display_name, username, avatar_url), " +
+          "channels (channel_id, name, category_name, category_id, is_active, guild_id), guilds, guild_members (guild_id, user_id, display_name...), guild_domains. " +
+          "Other tables (other apps' data) are rejected. " +
           "Always add guild_id filter when it matters, LIMIT large result sets, and double-check dates with created_at (timestamptz).",
         parameters: {
           type: "object",

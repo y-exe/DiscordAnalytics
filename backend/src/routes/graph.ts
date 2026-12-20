@@ -32,6 +32,7 @@ import {
   readBodyCapped,
 } from "../http";
 import { dashboardBaseUrl, normalizeHost } from "../guilds";
+import { visibleChannelIdSet } from "../channelGrouping";
 import type { AppEnv } from "../types";
 import type { RouteHelpers } from "./context";
 
@@ -87,9 +88,16 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
 
     // スレッド ("親 / スレ名") は親チャンネルへ集約する
     const { rows: channelRows } = await pool.query(
-      "SELECT channel_id, name FROM channels WHERE guild_id = $1 AND is_active = TRUE",
+      "SELECT channel_id, name, category_id, category_name FROM channels WHERE guild_id = $1 AND is_active = TRUE",
       [guild.guildId],
     );
+    // 集計対象は個別表示のチャンネル (とそのスレッド) のみに限定する
+    // (プラチャ等の非公開チャンネルでの関係値・top_channel を開示しない)
+    const scopeParams: unknown[] = [
+      ...baseParams,
+      [...visibleChannelIdSet(channelRows as Array<Record<string, unknown>>, guild.displayConfig)],
+    ];
+    const channelScopeIdx = scopeParams.length;
     const channelRowsTyped = channelRows as Array<Record<string, unknown>>;
     const nameToId = new Map<string, string>();
     for (const row of channelRowsTyped) nameToId.set(String(row.name), String(row.channel_id));
@@ -118,11 +126,12 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
        JOIN guild_members gm ON gm.guild_id = m.guild_id AND gm.user_id = m.user_id
        JOIN users u ON u.user_id = m.user_id
        WHERE m.guild_id = $1 AND m.is_bot = FALSE ${periodFilter}
+         AND m.channel_id = ANY($${channelScopeIdx}::bigint[])
          AND ${DELETED_USER_FILTER}
          AND gm.display_name NOT ILIKE 'deleted%user'
        GROUP BY m.user_id, gm.display_name, u.display_name, u.username, gm.avatar_url, u.avatar_url, u.avatar_decoration_url, m.channel_id
        HAVING count(*) >= 1`,
-      baseParams,
+      scopeParams,
     );
 
     interface RelNode {
@@ -178,13 +187,14 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
                 m.user_id
          FROM messages m
          WHERE m.guild_id = $1 AND m.is_bot = FALSE ${periodFilter}
+           AND m.channel_id = ANY($${channelScopeIdx}::bigint[])
        )
        SELECT s1.user_id AS ua, s2.user_id AS ub, count(*) AS c
        FROM slots s1
        JOIN slots s2 ON s2.channel_id = s1.channel_id AND s2.bucket = s1.bucket AND s2.user_id < s1.user_id
        GROUP BY 1, 2
        HAVING count(*) >= 2`,
-      baseParams,
+      scopeParams,
     );
 
     // チャンネルの一致度 (活動の何割を共通チャンネルに費やしているか 0..1)
@@ -330,6 +340,17 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
       periodFilter = "AND m.created_at >= $3 AND m.created_at < $4";
     }
 
+    // 内訳は個別表示のチャンネル (とそのスレッド) のみを対象にする
+    // (プラチャ等の非公開チャンネルでの共起を開示しない)
+    const { rows: partChannelRows } = await pool.query(
+      "SELECT channel_id, name, category_id, category_name FROM channels WHERE guild_id = $1 AND is_active = TRUE",
+      [guild.guildId],
+    );
+    const scopeParams: unknown[] = [
+      ...baseParams,
+      [...visibleChannelIdSet(partChannelRows as Array<Record<string, unknown>>, guild.displayConfig)],
+    ];
+    const channelScopeIdx = scopeParams.length;
     const [profileRes, partnerRes] = await Promise.all([
       pool.query(
         `SELECT COALESCE(gm.display_name, u.display_name, u.username) AS display_name,
@@ -362,7 +383,7 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
          HAVING SUM(LEAST(x.c, o.c)) >= 1
          ORDER BY w DESC
          LIMIT 30`,
-        baseParams,
+        scopeParams,
       ),
     ]);
 
