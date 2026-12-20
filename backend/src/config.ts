@@ -32,8 +32,7 @@ export interface AIConfig {
   baseUrl: string;
   /** agentコンテナのUnix socket。空ならrun_commandはローカル実行 (開発用) */
   agentSocket: string;
-  /** trueなら管理者セッションのみ利用可能 (既定true。公開する場合は明示的にfalseを設定) */
-  requireAdmin: boolean;
+
   /** IPごとの10分あたりメッセージ上限 */
   rateLimitPer10Min: number;
   /** IPごとの1日あたりメッセージ上限 (APIコスト対策) */
@@ -265,8 +264,7 @@ export async function loadConfig(options: ConfigLoadOptions = {}): Promise<AppCo
     model: (process.env.AI_MODEL || "deepseek-chat").trim(),
     baseUrl: (process.env.AI_BASE_URL || "https://api.deepseek.com").trim(),
     agentSocket: (process.env.AI_AGENT_SOCKET || "").trim(),
-    /** 共有DBで他アプリのテーブルを読ませないため、既定は管理者限定 (secure by default) */
-    requireAdmin: (process.env.AI_REQUIRE_ADMIN ?? "true").toLowerCase() !== "false",
+
     rateLimitPer10Min: intEnv(process.env.AI_RATE_LIMIT_PER_10MIN, 20),
     dailyLimitPerIp: intEnv(process.env.AI_DAILY_LIMIT_PER_IP, 100),
     dailyLimitGlobal: intEnv(process.env.AI_DAILY_LIMIT_GLOBAL, 1000),

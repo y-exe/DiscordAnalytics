@@ -9,7 +9,6 @@ import {
   Copy,
   Database,
   Globe,
-  KeyRound,
   Pencil,
   RefreshCw,
   Sparkles,
@@ -149,64 +148,6 @@ function InputCard({
   );
 }
 
-/** 管理者ログインゲート (/admin/login)。AI_REQUIRE_ADMIN=trueのときのみ表示 */
-function AdminGate({ onLogin }: { onLogin: () => void }) {
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!password) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetchAPI("/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-        credentials: "include",
-        retries: 0,
-      });
-      if (res.ok) onLogin();
-      else if (res.status === 429)
-        setError("試行回数が多すぎます。しばらく待ってから再試行してください。");
-      else setError("パスワードが違います。");
-    } catch {
-      setError("ログインに失敗しました。");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="app-card-padded mx-auto max-w-md text-center">
-      <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-muted">
-        <KeyRound className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-      </div>
-      <p className="text-base font-black text-foreground">AIは管理者ログイン中のみ利用できます</p>
-      <p className="mt-1 text-sm text-muted-foreground">管理者パスワードでログインしてください。</p>
-      <form onSubmit={handleLogin} className="mt-5 space-y-3">
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="管理者パスワード"
-          autoComplete="current-password"
-          className="h-10 w-full rounded-xl border border-input bg-background px-4 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring"
-        />
-        {error && <p className="text-xs font-bold text-delta-down">{error}</p>}
-        <button
-          type="submit"
-          disabled={busy || !password}
-          className="h-10 w-full rounded-xl bg-foreground text-sm font-black text-background transition-opacity hover:opacity-90 disabled:opacity-40"
-        >
-          {busy ? "確認中..." : "ログイン"}
-        </button>
-      </form>
-    </div>
-  );
-}
 
 /** チャット下部の追加質問入力 */
 function FollowUpInput({
@@ -333,7 +274,7 @@ export default function AIChatView({
   guildId: string;
   guildIcon?: string | null;
 }) {
-  const [phase, setPhase] = useState<"checking" | "gate" | "unavailable" | "ready">("checking");
+  const [phase, setPhase] = useState<"checking" | "unavailable" | "ready">("checking");
   const [threads, setThreads] = useState<StoredThread[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadTitle, setThreadTitle] = useState("");
@@ -425,17 +366,15 @@ export default function AIChatView({
   const loadThreads = useCallback(async (): Promise<boolean> => {
     setThreads(listThreads(guildId));
     try {
-      // 503 (AI無効) / 403 (ゲート) を状態判定に使うため素のfetchを使う
+      // 503 (AI無効) を状態判定に使うため素のfetchを使う
       const res = await fetch(`${API_URL}/ai/status`, { credentials: "include" });
       if (res.ok) {
         setPhase("ready");
         return true;
       }
-      if (res.status === 403) setPhase("gate");
-      else if (res.status === 503) setPhase("unavailable");
-      else setPhase("gate");
+      setPhase("unavailable");
     } catch {
-      setPhase("gate");
+      setPhase("unavailable");
     }
     return false;
   }, [guildId]);
@@ -541,7 +480,6 @@ export default function AIChatView({
       });
     } catch (err) {
       if (!(err instanceof Error && err.name === "AbortError")) {
-        if (err instanceof AIChatHttpError && err.status === 403) setPhase("gate");
         setMessages((prev) =>
           prev.map((m, i) =>
             i === prev.length - 1 && m.role === "assistant"
@@ -649,9 +587,6 @@ export default function AIChatView({
     return <div className="h-64 animate-pulse rounded-2xl bg-muted" />;
   }
 
-  if (phase === "gate") {
-    return <AdminGate onLogin={() => void loadThreads()} />;
-  }
 
   if (phase === "unavailable") {
     return (

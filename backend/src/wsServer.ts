@@ -97,9 +97,7 @@ export function startWsServer(): void {
         const privileged =
           verifyAdminSession(readCookie(cookieHeader, ADMIN_COOKIE_NAME), cfg.adminSessionSecret) ||
           false;
-        if (cfg.ai.requireAdmin && !privileged) {
-          return new Response("このページは管理者ログインが必要です", { status: 403 });
-        }
+
         const guild = await resolveGuildByHost(
           pool,
           cfg,

@@ -27,7 +27,7 @@ GitHub Actions (`ghcr-publish.yml`) が `main` へのpushを受け、`bun run ch
 frontend Podにagentサイドカーを追加し、AI機能 (`/ai`) を有効にします。詳細は [AIページ](../guide/ai.md) 参照。
 
 - frontendのDeploymentにagentコンテナを追加し、両コンテナで `agent-sock` (emptyDir) を `/agent-sock` にマウントする
-- frontend側: `AI_AGENT_SOCKET=/agent-sock/agent.sock`、Secretに `DEEPSEEK_API_KEY` を追加 (`AI_REQUIRE_ADMIN` は既定true)
+- frontend側: `AI_AGENT_SOCKET=/agent-sock/agent.sock`、Secretに `DEEPSEEK_API_KEY` と `AI_DB_DSN` (AI用読み取り専用ロールのDSN) を追加
 - agent側: envFromなし (秘密を渡さない)、`fsGroup: 1000` でsocketファイルをnodeユーザーが作成できるようにする
 - マイグレーション: `db/migrations/013_ai_chat.sql` (`cd db && bun run migrate`)
 

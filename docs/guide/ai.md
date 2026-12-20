@@ -7,7 +7,7 @@
 ## 使い方
 
 - サイドバーの「AI」(`/ai`) から開く。
-- 既定は**一般開放**。レート制限・1日上限でabuse対策をしている (`AI_REQUIRE_ADMIN=true` で管理者ログインのみに制限でき、その場合未ログインでは管理者パスワードの入力を求められる)。
+- 一般公開。レート制限・1日上限でabuse対策をしている。共有DB (tokumei等) を同じPostgreSQLに載せているため、`db_query` の参照テーブルは許可リスト (`backend/src/ai/dbScope.ts`) とAI専用の読み取り専用ロール (`AI_DB_DSN`) に限定される。
 - 入力カードに質問を入力して送信。会話履歴は**ブラウザ (localStorage) にだけ保存**され、サーバーには残らない。そのため「最近のチャット」はそのブラウザで見た履歴のみ表示される (他人には見えない)。
 - 回答はストリーミング表示。AIがDBやコマンドを実行した場合は実行内容がツールチップとして表示される。
 
@@ -36,7 +36,7 @@
 | `AI_MODEL` | `deepseek-chat` | モデルID |
 | `AI_BASE_URL` | `https://api.deepseek.com` | OpenAI互換APIのベースURL |
 | `AI_AGENT_SOCKET` | (なし) | agentコンテナのUnix socketパス (k3sでは `/agent-sock/agent.sock`) |
-| `AI_REQUIRE_ADMIN` | `false` | `true` で管理者セッションのみ利用可能に |
+| `AI_DB_DSN` | (なし) | AI db_query専用のDSN (analyticsテーブルのみSELECT可能なロール)。未設定なら `DB_DSN` にフォールバック |
 | `AI_RATE_LIMIT_PER_10MIN` | `20` | IPごとの10分あたりメッセージ上限 (管理者/Botは5倍) |
 | `AI_DAILY_LIMIT_PER_IP` | `100` | IPごとの1日あたりメッセージ上限 (管理者/Botは適用外) |
 | `AI_DAILY_LIMIT_GLOBAL` | `1000` | サイト全体の1日あたりメッセージ上限 (コストのサーキットブレーカー) |

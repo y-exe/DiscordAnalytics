@@ -1,6 +1,6 @@
 /**
  * AIチャット (/ai/*)。DeepSeek (OpenAI互換) + ツール (DB読取 / サンドボックスコマンド / Web検索)。
- * ストリーミングはSSEで返す。管理は管理者セッション (またはAI_REQUIRE_ADMIN=false時は公開)。
+ * ストリーミングはSSEで返す。一般公開 (共有DB対策としてdb_queryの参照テーブルは許可リストに限定)。
  * 会話履歴はクライアント (localStorage) が保持するため、サーバーにスレッド保存APIはない。
  */
 import type { Context, Hono } from "hono";
@@ -13,12 +13,6 @@ import type { AppEnv } from "../types";
 import type { RouteHelpers } from "./context";
 import { prepareAIChat, runAIChat, type ChatEvent } from "../ai/chatService";
 
-function isAuthorized(c: Context, h: RouteHelpers): boolean {
-  const cfg = h.cfg;
-  if (!cfg.ai.requireAdmin) return true;
-  if (isApiClient(c.req.header("x-api-key"), cfg.apiSecret)) return true;
-  return verifyAdminSession(getCookie(c, ADMIN_COOKIE_NAME), cfg.adminSessionSecret);
-}
 
 /** AIチャットのルート登録 */
 export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
@@ -55,7 +49,6 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
     c: Context,
   ): Promise<Response | { guild: { guildId: string; name: string }; pool: Pool }> => {
     if (!cfg.ai.apiKey) return jsonError(503, "AI機能は無効です (DEEPSEEK_API_KEYが未設定)");
-    if (!isAuthorized(c, h)) return jsonError(403, "このページは管理者ログインが必要です");
     const pool = deps.getPool();
     if (!pool) return jsonError(503, "Service unavailable.");
     const guild = await requireGuild(c);

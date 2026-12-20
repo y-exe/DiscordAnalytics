@@ -27,7 +27,6 @@ function withAiEnv(): () => void {
   const saved = {
     DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
     AI_BASE_URL: process.env.AI_BASE_URL,
-    AI_REQUIRE_ADMIN: process.env.AI_REQUIRE_ADMIN,
     AI_RATE_LIMIT_PER_10MIN: process.env.AI_RATE_LIMIT_PER_10MIN,
     AI_DAILY_LIMIT_PER_IP: process.env.AI_DAILY_LIMIT_PER_IP,
     AI_DAILY_LIMIT_GLOBAL: process.env.AI_DAILY_LIMIT_GLOBAL,
@@ -39,7 +38,6 @@ function withAiEnv(): () => void {
   process.env.AI_RATE_LIMIT_PER_10MIN = "20";
   process.env.AI_DAILY_LIMIT_PER_IP = "100";
   process.env.AI_DAILY_LIMIT_GLOBAL = "1000";
-  process.env.AI_REQUIRE_ADMIN = "false"; // 公開挙動のテスト用に明示的に一般開放にする (既定は管理者限定)
   delete process.env.AI_ENABLED; // 既定 (有効) に揃える
   process.env.GUILD_ID = "987654321";
   return () => {
@@ -135,16 +133,6 @@ test("EXPLAINプランに許可外テーブル (tokumei等の他アプリデー�
   assert.match(String(planRelationViolation(plan2)), /anonymous_messages/);
 });
 
-test("AI_REQUIRE_ADMIN未設定なら管理者限定が既定 (secure by default)", async () => {
-  const restore = withAiEnv();
-  delete process.env.AI_REQUIRE_ADMIN;
-  try {
-    const cfg = await config.loadConfig();
-    assert.equal(cfg.ai.requireAdmin, true);
-  } finally {
-    restore();
-  }
-});
 
 test("履歴は件数・文字数上限で切り詰められる", () => {
   // 正常系: user/assistantの交互履歴がそのまま通る
@@ -189,27 +177,8 @@ test("AI機能を無効化 (AI_ENABLED=false) すると/aiは503を返す", asyn
   }
 });
 
-test("AI_REQUIRE_ADMIN=trueなら管理者セッションなしの/aiは403を返す", async () => {
-  const restore = withAiEnv();
-  process.env.AI_REQUIRE_ADMIN = "true";
-  const cfg = await config.loadConfig();
-  const token = createAdminSession(cfg.adminSessionSecret, Math.floor(Date.now() / 1000));
-  const { app, cleanup } = await buildTestApp();
-  try {
-    const response = await app.request("/ai/status");
-    assert.equal(response.status, 403);
-    // 有効なセッションなら通る
-    const ok = await app.request("/ai/status", {
-      headers: { cookie: `${ADMIN_COOKIE_NAME}=${token}` },
-    });
-    assert.equal(ok.status, 200);
-  } finally {
-    await cleanup();
-    restore();
-  }
-});
 
-test("一般開放時はセッションなしで/ai/statusが200を返す", async () => {
+test("セッションなしで/ai/statusが200を返す (一般公開)", async () => {
   const restore = withAiEnv();
   const { app, cleanup } = await buildTestApp();
   try {
