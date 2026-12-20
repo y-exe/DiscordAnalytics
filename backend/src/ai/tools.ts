@@ -64,6 +64,18 @@ const DENIED_KEYWORDS = [
   "lo_import",
   "lo_export",
   "dblink",
+  // テーブル・スキーマの存在確認オラクル (許可リストの外の名前をAIに推測させない)
+  "to_regclass",
+  "regclass",
+  "regnamespace",
+  "has_table_privilege",
+  "has_any_column_privilege",
+  "has_schema_privilege",
+  "pg_table_is_visible",
+  "pg_relation_size",
+  "pg_total_relation_size",
+  "obj_description",
+  "col_description",
 ];
 
 /** 書き込み系・危険系ステートメントの検査。問題なければnull、あればエラーメッセージを返す */
@@ -94,6 +106,17 @@ function oneLine(text: string, max = 70): string {
 }
 
 /**
+ * DBエラーは表名・権限の内訳を推測させない (存在確認オラクルの遮断)。
+ * permission denied と does not exist を区別させないことで、
+ * 許可リスト外テーブルの「存在確認」を不可能にする。
+ */
+function genericDbError(message: string): string {
+  return /permission denied|does not exist/i.test(message)
+    ? "query rejected (table or relation not accessible)"
+    : `SQL error: ${message}`;
+}
+
+/**
  * 指定SQLを実行し、AI向けの結果テキストを組み立てる。
  * 実行前に EXPLAIN (FORMAT JSON) で参照テーブルを検査し、許可リスト外
  * (tokumei等の他アプリテーブル) へのアクセスを拒否する。
@@ -108,7 +131,7 @@ export async function executeDbQuery(pool: Pool, sql: string): Promise<ToolResul
     plan = (explained.rows[0] as Record<string, unknown> | undefined)?.["QUERY PLAN"];
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { output: `SQL error: ${message}`, summary: "DB (エラー)" };
+    return { output: genericDbError(message), summary: "DB (エラー)" };
   }
   const violation = planRelationViolation(plan);
   if (violation) return { output: `Error: ${violation}`, summary: "DB (拒否)" };
@@ -140,7 +163,7 @@ export async function executeDbQuery(pool: Pool, sql: string): Promise<ToolResul
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { output: `SQL error: ${message}`, summary: "DB (エラー)" };
+    return { output: genericDbError(message), summary: "DB (エラー)" };
   }
 }
 

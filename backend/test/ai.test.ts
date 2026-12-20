@@ -126,6 +126,12 @@ test("EXPLAINプランの参照テーブルは許可リストのみ許す", () =
   assert.equal(planRelationViolation(plan), null);
 });
 
+test("db_queryはカタログ偵察 (テーブル存在確認) を拒否する", () => {
+  assert.notEqual(validateReadOnlySql("SELECT to_regclass('v2_posts')"), null);
+  assert.notEqual(validateReadOnlySql("SELECT 'anonymous_messages'::regclass"), null);
+  assert.notEqual(validateReadOnlySql("SELECT has_table_privilege('v2_posts', 'SELECT')"), null);
+});
+
 test("EXPLAINプランに許可外テーブル (tokumei等の他アプリデータ) があれば拒否する", () => {
   const plan = [{ Plan: { "Relation Name": "messages", Plans: [{ "Relation Name": "v2_posts" }] } }];
   assert.match(String(planRelationViolation(plan)), /v2_posts/);
