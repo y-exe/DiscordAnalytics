@@ -9,7 +9,7 @@
 - サイドバーの「AI」(`/ai`) から開く。
 - 一般公開。レート制限・1日上限でabuse対策をしている。共有DB (tokumei等) を同じPostgreSQLに載せているため、`db_query` の参照範囲は「**そのギルドでサイトに個別表示しているチャンネル**」に限定される:
   - AI専用ロール (`AI_DB_DSN`) の `search_path` は `ai` スキーマ。生テーブル (`public`) の権限は無い (DDLはvpsリポジトリ `apps/discord-analytics-frontend/ai-readonly.sql`)
-  - `ai` のビューは `current_setting('app.current_guild')` (バックエンドがトランザクションごとに `set_config`) でギルド固定。`messages` に本文列 (`content`/`attachments`) は無く、非公開チャンネルの行は出ない。スレッドの `name` は親名に畳まる
+  - `ai` のビューは `current_setting('app.current_guild')` (バックエンドがトランザクションごとに `set_config`) でギルド固定。非公開チャンネルの行は出ない (`messages` の本文列は個別表示チャンネルのぶんのみ。スレッドの `name` は親名に畳まる)
   - さらにアプリ側で許可リスト (`backend/src/ai/dbScope.ts`)・書き込み/存在確認オラクル (`to_regclass` 等) の拒否・DBエラー総称化も効く
 - 入力カードに質問を入力して送信。会話履歴は**ブラウザ (localStorage) にだけ保存**され、サーバーには残らない。そのため「最近のチャット」はそのブラウザで見た履歴のみ表示される (他人には見えない)。
 - 回答はストリーミング表示。AIがDBやコマンドを実行した場合は実行内容がツールチップとして表示される。

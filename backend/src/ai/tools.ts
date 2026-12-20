@@ -242,7 +242,7 @@ export function getToolDefinitions(ctx: ToolContext): ToolDefinition[] {
         description:
           "Query the analytics database (PostgreSQL, READ-ONLY). Only SELECT/WITH/TABLE/EXPLAIN statements, single statement, no semicolons. " +
           "Use this to answer anything about this Discord server: message counts, rankings, trends, channels, members, activity by hour/day, etc. " +
-          "Allowed tables only: messages (message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count), users (user_id, display_name, username, avatar_url), " +
+          "Allowed tables only: messages (message_id, user_id, channel_id, guild_id, created_at, is_bot, char_count, content, attachments — content only from publicly displayed channels), users (user_id, display_name, username, avatar_url), " +
           "channels (channel_id, name, category_name, category_id, is_active, guild_id), guilds, guild_members (guild_id, user_id, display_name...), guild_domains. " +
           "Other tables (other apps' data) are rejected. " +
           "Always add guild_id filter when it matters, LIMIT large result sets, and double-check dates with created_at (timestamptz).",
