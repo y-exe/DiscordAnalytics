@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { API_URL, fetchAPI } from "@/lib/api";
+import StatusPage from "@/components/shell/StatusPage";
 import { getLoggedInUser } from "@/components/shell/UserArea";
 import { AIChatEvent, AIChatHttpError, streamAIChat } from "@/lib/aiChat";
 import AiMarkdown, { type AiMentionUser } from "./AiMarkdown";
@@ -275,6 +276,8 @@ export default function AIChatView({
   guildIcon?: string | null;
 }) {
   const [phase, setPhase] = useState<"checking" | "unavailable" | "ready">("checking");
+  /** unavailable時のHTTPステータス (ネットワークエラーならnull) */
+  const [phaseStatus, setPhaseStatus] = useState<number | null>(null);
   const [threads, setThreads] = useState<StoredThread[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadTitle, setThreadTitle] = useState("");
@@ -372,8 +375,10 @@ export default function AIChatView({
         setPhase("ready");
         return true;
       }
+      setPhaseStatus(res.status);
       setPhase("unavailable");
     } catch {
+      setPhaseStatus(null);
       setPhase("unavailable");
     }
     return false;
@@ -590,15 +595,13 @@ export default function AIChatView({
 
   if (phase === "unavailable") {
     return (
-      <div className="app-card-padded mx-auto max-w-md text-center">
-        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-muted">
-          <Sparkles className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-        </div>
-        <p className="text-base font-black text-foreground">AI機能は現在有効ではありません</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          サーバーに DEEPSEEK_API_KEY が設定されていません。
-        </p>
-      </div>
+      <StatusPage
+        inline
+        showChip={false}
+        code={phaseStatus ?? "ERR"}
+        title="AI機能は現在有効ではありません"
+        message="サーバーに DEEPSEEK_API_KEY が設定されていません。"
+      />
     );
   }
 
