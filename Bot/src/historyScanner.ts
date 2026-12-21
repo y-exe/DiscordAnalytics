@@ -331,7 +331,7 @@ async function scanMessageSourceOnce(
       batchMessages.push([
         msg.id,
         msg.author.id,
-        msg.channel.id,
+        channel.id,
         msg.guildId ?? guildId,
         msg.createdAt,
         msg.author.bot,
@@ -353,8 +353,8 @@ async function scanMessageSourceOnce(
         await saveToDb(pool, batchMessages, [...userData.values()]);
         await saveProgress(
           pool,
-          msg.channel.id,
-          formatChannelName(msg.channel as GuildBasedChannel),
+          channel.id,
+          formatChannelName(channel),
           msg.id,
           msg.createdAt,
         );
