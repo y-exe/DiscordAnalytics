@@ -46,8 +46,9 @@ function parseDateTime(value: string | undefined): Date {
 }
 
 function snowflakeFromMs(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  return (((BigInt(seconds) - 1420070400n) << 22n) + 1n).toString();
+  // snowflake の timestamp 部分はミリ秒。秒単位で計算すると 1/1000 の値になり
+  // after カーソルが実質 0 になって全期間を再走査してしまう。
+  return (((BigInt(Math.floor(ms)) - 1420070400000n) << 22n) + 1n).toString();
 }
 
 interface BackfillOptions {
