@@ -16,7 +16,7 @@ import type { Pool, PoolClient } from "pg";
 import { adjustDbDsn, EXCLUDED_USER_IDS, TOKEN } from "./config";
 import { batchExecute, createPool, withTransaction } from "./db";
 import { getGuildConfig } from "./guildRegistry";
-import { describeChannel } from "./cogs/logger";
+import { describeChannel, stripNul } from "./cogs/logger";
 
 const DEFAULT_AFTER = "2025-03-28";
 const BATCH_SIZE = 100;
@@ -111,7 +111,7 @@ async function saveProgress(
         last_created_at = EXCLUDED.last_created_at,
         updated_at = CURRENT_TIMESTAMP
     `,
-    [sourceId, sourceName, messageId, createdAt],
+    [sourceId, stripNul(sourceName), messageId, createdAt],
   );
 }
 
@@ -127,8 +127,8 @@ async function saveChannels(
     channelData.push([
       channel.id,
       guildId,
-      formatChannelName(channel),
-      categoryName,
+      stripNul(formatChannelName(channel)),
+      stripNul(categoryName),
       categoryId,
       position,
       true,
@@ -328,6 +328,8 @@ async function scanMessageSourceOnce(
 
       if (EXCLUDED_USER_IDS.has(msg.author.id)) continue;
 
+      const content = stripNul(msg.content);
+
       batchMessages.push([
         msg.id,
         msg.author.id,
@@ -335,16 +337,16 @@ async function scanMessageSourceOnce(
         msg.guildId ?? guildId,
         msg.createdAt,
         msg.author.bot,
-        msg.content.length,
-        msg.content || null,
+        content.length,
+        content || null,
         JSON.stringify(msg.attachments.map((a) => a.url)),
       ]);
 
       if (!userData.has(msg.author.id)) {
         userData.set(msg.author.id, [
           msg.author.id,
-          msg.author.displayName ?? msg.author.username,
-          msg.author.username,
+          stripNul(msg.author.displayName ?? msg.author.username),
+          stripNul(msg.author.username),
           msg.author.displayAvatarURL(),
         ]);
       }
@@ -428,6 +430,11 @@ async function scanMessageSource(
     progress = null;
   }
 
+  // discord.js は取得したメッセージの channel をキャッシュから解決する。
+  // アーカイブスレッドなどキャッシュ外のソースでは null になり、poll 付きメッセージの
+  // 解析で内部エラー (TypeError: evaluating 'channel.id') になるため、先に登録しておく。
+  guild.client.channels.cache.set(channel.id, channel);
+
   while (true) {
     try {
       const channelCount = await scanMessageSourceOnce(
@@ -452,9 +459,14 @@ async function scanMessageSource(
       }
 
       retries++;
-      progress = await loadProgress(pool, channel.id);
-      if (progress && progress.last_message_id) {
-        cursorAfterId = progress.last_message_id;
+      const reloaded = await loadProgress(pool, channel.id);
+      if (
+        reloaded &&
+        reloaded.last_created_at.getTime() > afterMs &&
+        BigInt(reloaded.last_message_id) > BigInt(cursorAfterId)
+      ) {
+        // 走査範囲より前の進捗や後退する進捗は採用しない (古いカーソルへの巻き戻し防止)
+        cursorAfterId = reloaded.last_message_id;
       }
       if (retries > MAX_SOURCE_RETRIES) {
         log("error", `Giving up ${formatChannelName(channel)} after ${retries} retries: ${error}`);

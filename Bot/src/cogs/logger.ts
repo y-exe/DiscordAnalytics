@@ -29,6 +29,11 @@ export function describeChannel(channel: GuildBasedChannel): {
   return { name, categoryName, categoryId, position };
 }
 
+/** PostgreSQL の text は NUL (0x00) を格納できないため、保存前に取り除く */
+export function stripNul(value: string): string {
+  return value.replace(/\0/g, "");
+}
+
 export function loadLogger(client: Client, pool: Pool): void {
   const knownChannelIds = new Set<string>();
   const knownMemberIds = new Set<string>();
@@ -50,7 +55,7 @@ export function loadLogger(client: Client, pool: Pool): void {
           position = EXCLUDED.position,
           is_active = TRUE
       `,
-      [channel.id, guildId, name, categoryName, categoryId, position],
+      [channel.id, guildId, stripNul(name), stripNul(categoryName), categoryId, position],
     );
     knownChannelIds.add(channel.id);
   }
@@ -60,8 +65,9 @@ export function loadLogger(client: Client, pool: Pool): void {
     const userId = message.author.id;
     if (knownMemberIds.has(userId)) return;
 
-    const displayName =
-      message.member?.displayName ?? message.author.displayName ?? message.author.username;
+    const displayName = stripNul(
+      message.member?.displayName ?? message.author.displayName ?? message.author.username,
+    );
     const avatarUrl = message.member?.displayAvatarURL() ?? message.author.displayAvatarURL();
 
     await pool.query(
@@ -95,6 +101,7 @@ export function loadLogger(client: Client, pool: Pool): void {
     try {
       await ensureChannel(message.channel, message.guild.id);
       await ensureMember(message);
+      const content = stripNul(message.content);
       await pool.query(
         `
         INSERT INTO messages (
@@ -110,8 +117,8 @@ export function loadLogger(client: Client, pool: Pool): void {
           message.guild.id,
           message.createdAt,
           message.author.bot,
-          message.content.length,
-          message.content || null,
+          content.length,
+          content || null,
           JSON.stringify(message.attachments.map((a) => a.url)),
         ],
       );
