@@ -821,7 +821,7 @@ export default function RelationGraphView({
   // フルスクリーンステージ: グラフが画面全体、パネルはフローティングポップアップ
   // 読み込み中・失敗時も同じステージ構成を維持し、上の帯だけ差し替える
   const stage = (
-    <div className="fixed inset-0 top-14 z-30 flex flex-col bg-canvas md:left-72 md:top-0">
+    <div className="fixed inset-0 z-30 flex flex-col bg-canvas md:left-72">
       {/* グラフ (全画面) */}
       <div ref={containerRef} className="absolute inset-0 touch-none" />
 
@@ -877,7 +877,7 @@ export default function RelationGraphView({
     : null;
 
   return (
-    <div className="fixed inset-0 top-14 z-30 flex flex-col bg-canvas md:left-72 md:top-0">
+    <div className="fixed inset-0 z-30 flex flex-col bg-canvas md:left-72">
       {/* グラフ (全画面) */}
       <div ref={containerRef} className="absolute inset-0 touch-none" />
 

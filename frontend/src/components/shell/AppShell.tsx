@@ -7,7 +7,6 @@ import {
   ChartColumn,
   GitCompareArrows,
   Hash,
-  Menu,
   Moon,
   Share2,
   Sparkles,
@@ -20,6 +19,7 @@ import { periodHref, parsePeriod, rememberMonthlyPeriod, type Period } from "@/l
 import { fetchAPI } from "@/lib/api";
 import UserArea from "./UserArea";
 import FooterSection from "./FooterSection";
+import TabBar from "./TabBar";
 
 export interface GuildBrand {
   name: string;
@@ -237,10 +237,8 @@ function SidebarBody({
               </p>
             </div>
           </Link>
-          {/* モバイルのダークモード切替は上部バーにあるためドロワー内では非表示にする */}
-          <div className="hidden md:block">
-            <ThemeToggle />
-          </div>
+          {/* テーマ切替: 上部バー廃止に伴いドロワー内で常時表示 */}
+          <ThemeToggle />
         </div>
         <NavList pathname={pathname} period={period} onNavigate={onNavigate} />
       </div>
@@ -288,22 +286,6 @@ export default function AppShell({
         <SidebarBody guild={guild} pathname={pathname} period={period} />
       </aside>
 
-      {/* モバイルトップバー */}
-      <header className="sidebar-dark sticky top-0 z-50 flex h-14 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 md:hidden">
-        <button
-          type="button"
-          aria-label="メニューを開く"
-          onClick={() => setDrawerOpen(true)}
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-sidebar-text-strong hover:bg-sidebar-hover"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-        <p className="truncate text-sm font-bold text-sidebar-text-strong">
-          {guild.name || "ダッシュボード"}
-        </p>
-        <ThemeToggle />
-      </header>
-
       {/* モバイルドロワー */}
       {drawerOpen && (
         <div className="fixed inset-0 z-100 md:hidden">
@@ -332,8 +314,19 @@ export default function AppShell({
         </div>
       )}
 
+      {/* モバイル下部タブバー: メニュー=ドロワー開閉、その他は各ページへ遷移 */}
+      <TabBar
+        items={[
+          { key: "summary", label: "統計", href: navHref("summary", period), active: isNavActive("summary", pathname) },
+          { key: "ai", label: "AI", href: navHref("ai", period), active: isNavActive("ai", pathname) },
+          { key: "members", label: "メンバー", href: navHref("members", period), active: isNavActive("members", pathname) },
+          { key: "relation", label: "関わり", href: navHref("relation", period), active: isNavActive("relation", pathname) },
+        ]}
+        onOpenMenu={() => setDrawerOpen(true)}
+      />
+
       {/* コンテンツ列: 中身が短くてもフッターが下端に張り付くようフレックス列にする */}
-      <div className="flex min-h-screen flex-col md:pl-72">
+      <div className="flex min-h-screen flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 md:pl-72">
         <GuildNameContext value={guild.name}>
           <FooterActionContext value={setFooterAction}>
             <PendingBarContext value={setPending}>
