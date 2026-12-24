@@ -12,7 +12,6 @@ import {
   Sparkles,
   Sun,
   Users,
-  X,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { periodHref, parsePeriod, rememberMonthlyPeriod, type Period } from "@/lib/period";
@@ -272,7 +271,7 @@ export default function AppShell({
   useEffect(() => {
     const m = new URLSearchParams(window.location.search).get("m");
     setMParam(m);
-    // 選択した月別期間を記憶する (全期間→月別トグルでの復帰用)
+    // 選択した月別期間を記憶する (全期間→「月ごとに戻る」での復帰用)
     if (m) rememberMonthlyPeriod(m);
     setDrawerOpen(false);
   }, [pathname, router]);
@@ -296,14 +295,6 @@ export default function AppShell({
             onClick={() => setDrawerOpen(false)}
           />
           <div className="sidebar-dark absolute inset-y-0 left-0 flex w-72 flex-col border-r border-sidebar-border bg-sidebar shadow-2xl">
-            <button
-              type="button"
-              aria-label="閉じる"
-              onClick={() => setDrawerOpen(false)}
-              className="absolute right-3 top-4 flex h-9 w-9 items-center justify-center rounded-xl text-sidebar-text hover:bg-sidebar-hover"
-            >
-              <X className="h-5 w-5" />
-            </button>
             <SidebarBody
               guild={guild}
               pathname={pathname}

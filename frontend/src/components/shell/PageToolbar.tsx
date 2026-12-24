@@ -17,7 +17,11 @@ export default function PageToolbar({
         </h1>
         {subtitle && <p className="mt-1 text-sm font-bold text-muted-foreground">{subtitle}</p>}
       </div>
-      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+      {right && (
+        <div className="order-first -mx-3 flex shrink-0 items-center justify-center gap-2 md:order-none md:mx-0">
+          {right}
+        </div>
+      )}
     </div>
   );
 }

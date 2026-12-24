@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { CalendarDays, Infinity as InfinityIcon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -79,22 +80,36 @@ function buildMonthCandidates(counts: Map<string, number>, selected: Period): Mo
   return list;
 }
 
+/** YYYY-MM 形式のキーを作る */
+const monthKey = (m: { year: number; month: number }): string =>
+  `${m.year}-${String(m.month).padStart(2, "0")}`;
+
+/** 指定月を delta 月ずらす */
+function shiftMonth(
+  m: { year: number; month: number },
+  delta: number,
+): { year: number; month: number } {
+  const d = new Date(Date.UTC(m.year, m.month - 1 + delta, 1));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 };
+}
+
 /**
- * 期間セレクタ。現在のパスの m クエリを更新する (既定月でも常に m= を付ける)。
+ * 期間セレクタ (Annictの季節ナビと同じ構成: 前月リンク / 現在の期間ドロップダウン / 次月リンク)。
+ * 現在のパスの m クエリを更新する (既定月でも常に m= を付ける)。
  */
 export default function PeriodPicker({ period }: { period: Period }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  /** 月→発言件数のマップ。null = 未読み込み (メニュー表示中は「読み込み中…」) */
+  /** 月→発言件数のマップ。null = 未読み込み */
   const [monthCounts, setMonthCounts] = useState<Map<string, number> | null>(null);
   /** 取得失敗フラグ。trueのときは直近24ヶ月の固定リストにフォールバック */
   const [monthsFailed, setMonthsFailed] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
-  // 月選択メニューを開いたタイミングで、発言0件の月を除いた候補を読み込む
+  // 表示時に月候補を読み込む (前月/次月の停止位置判定とドロップダウン項目のため)。
+  // クライアント側で10分キャッシュされるのでページ遷移では再取得されない
   useEffect(() => {
-    if (!menuOpen || monthCounts || monthsFailed) return;
+    if (monthCounts || monthsFailed) return;
     let cancelled = false;
     fetchMonthCounts()
       .then((months) => {
@@ -106,7 +121,7 @@ export default function PeriodPicker({ period }: { period: Period }) {
     return () => {
       cancelled = true;
     };
-  }, [menuOpen, monthCounts, monthsFailed]);
+  }, [monthCounts, monthsFailed]);
 
   /** ドロップダウンに表示する月候補。0件の月は含めない (選択中の月を除く) */
   const candidates: MonthCandidate[] = useMemo(() => {
@@ -120,6 +135,8 @@ export default function PeriodPicker({ period }: { period: Period }) {
 
   const go = (href: string) => router.push(href);
 
+  const label = (m: { year: number; month: number }): string => `${m.year}年${m.month}月`;
+
   const monthHref = (year: number, month: number): string => {
     const next = new URLSearchParams(searchParams.toString());
     next.set("m", `${year}-${month}`);
@@ -128,73 +145,94 @@ export default function PeriodPicker({ period }: { period: Period }) {
   };
 
   const allHref = periodHref(pathname, { key: "all", year: null, month: null, isAll: true });
-  // 月別トグルは直前に選んだ月に戻す (既定月に落として期間を失わないようにする)
-  const backToMonthly = () => go(lastMonthlyHref(pathname, searchParams));
+
+  /** 選択中の期間 (全期間のときはnull) */
+  const monthly =
+    period.isAll || period.year === null || period.month === null
+      ? null
+      : { year: period.year, month: period.month };
+  const prev = monthly ? shiftMonth(monthly, -1) : null;
+  const next = monthly ? shiftMonth(monthly, 1) : null;
+
+  // 次月は最新公開月で止める。前月は発言がある最古の月で止める (候補を取得できるまでは押せる)
+  const latest = latestPublishedMonth();
+  const earliestKey = candidates.length > 0 ? monthKey(candidates[candidates.length - 1]) : null;
+  const prevDisabled = prev === null || (earliestKey !== null && monthKey(prev) < earliestKey);
+  const nextDisabled = next === null || monthKey(next) > monthKey(latest);
 
   return (
-    <div className="flex items-center gap-2">
-      {/* 月 / 全期間トグル */}
-      <div className="flex rounded-xl border border-border bg-card p-1 shadow-xs">
-        <button
-          type="button"
-          onClick={backToMonthly}
-          aria-pressed={!period.isAll}
-          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-            !period.isAll
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          月別
-        </button>
-        <button
-          type="button"
-          onClick={() => go(allHref)}
-          aria-pressed={period.isAll}
-          className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-            period.isAll
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          全期間
-        </button>
-      </div>
+    <nav aria-label="期間切り替え" className="flex items-center justify-center gap-1">
+      {/* 前の月。全期間中は直前の月別表示に戻る */}
+      <button
+        type="button"
+        disabled={!period.isAll && prevDisabled}
+        onClick={() => {
+          if (period.isAll) go(lastMonthlyHref(pathname, searchParams));
+          else if (prev) go(monthHref(prev.year, prev.month));
+        }}
+        aria-label={period.isAll ? undefined : "前の月"}
+        className="inline-flex h-10 items-center gap-1 rounded-xl px-1.5 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40 sm:h-9 sm:px-2 sm:text-xs"
+      >
+        <ChevronLeft className="h-4.5 w-4.5 sm:h-4 sm:w-4" aria-hidden="true" />
+        {period.isAll ? <span>月ごとに戻る</span> : prev && <span>{label(prev)}</span>}
+      </button>
 
-      {/* 月選択ドロップダウン (全期間中は無効)。発言0件の月は候補に含めない */}
-      <DropdownMenu onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger
-          disabled={period.isAll}
-          className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground shadow-xs transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <CalendarDays className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          {period.isAll ? "全期間" : `${period.year}年${period.month}月`}
+      {/* 現在の期間。ドロップダウンで月 (発言0件の月を除く) と全期間を選べる */}
+      <DropdownMenu>
+        <DropdownMenuTrigger className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-sm font-bold text-foreground shadow-xs transition-colors hover:bg-muted sm:h-9 sm:px-3 sm:text-xs">
+          {monthly ? label(monthly) : "全期間"}
+          <ChevronDown className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-muted-foreground" aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+        <DropdownMenuContent align="center" className="max-h-72 overflow-y-auto">
           {monthCounts === null && !monthsFailed ? (
             <DropdownMenuItem disabled className="text-sm font-bold text-muted-foreground">
               読み込み中…
             </DropdownMenuItem>
           ) : (
-            candidates.map((candidate) => {
-              const href = monthHref(candidate.year, candidate.month);
-              const selected =
-                !period.isAll && period.year === candidate.year && period.month === candidate.month;
-              return (
-                <DropdownMenuItem
-                  key={`${candidate.year}-${candidate.month}`}
-                  className={`justify-between text-sm font-bold ${selected ? "bg-muted" : ""}`}
-                  onSelect={() => go(href)}
-                >
-                  {candidate.year}年{candidate.month}月
-                  {selected && <span className="text-xs text-muted-foreground">表示中</span>}
-                </DropdownMenuItem>
-              );
-            })
+            <>
+              <DropdownMenuItem
+                className={`justify-between text-sm font-bold ${period.isAll ? "bg-muted" : ""}`}
+                onSelect={() => go(allHref)}
+              >
+                全期間
+                {period.isAll && <span className="text-xs text-muted-foreground">表示中</span>}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {candidates.map((candidate) => {
+                const href = monthHref(candidate.year, candidate.month);
+                const selected =
+                  !period.isAll &&
+                  period.year === candidate.year &&
+                  period.month === candidate.month;
+                return (
+                  <DropdownMenuItem
+                    key={`${candidate.year}-${candidate.month}`}
+                    className={`justify-between text-sm font-bold ${selected ? "bg-muted" : ""}`}
+                    onSelect={() => go(href)}
+                  >
+                    {candidate.year}年{candidate.month}月
+                    {selected && <span className="text-xs text-muted-foreground">表示中</span>}
+                  </DropdownMenuItem>
+                );
+              })}
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+
+      {/* 次の月 (全期間中は非表示) */}
+      {!period.isAll && (
+        <button
+          type="button"
+          disabled={nextDisabled}
+          onClick={() => next && go(monthHref(next.year, next.month))}
+          aria-label="次の月"
+          className="inline-flex h-10 items-center gap-1 rounded-xl px-1.5 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40 sm:h-9 sm:px-2 sm:text-xs"
+        >
+          {next && <span>{label(next)}</span>}
+          <ChevronRight className="h-4.5 w-4.5 sm:h-4 sm:w-4" aria-hidden="true" />
+        </button>
+      )}
+    </nav>
   );
 }

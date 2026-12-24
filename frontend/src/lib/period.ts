@@ -121,7 +121,7 @@ export function previousMonthOf(period: Period): { year: number; month: number }
 
 const LAST_MONTHLY_KEY = "period.lastMonthly";
 
-/** 選択した月別期間を記憶する (全期間→月別トグルで復帰できるように) */
+/** 選択した月別期間を記憶する (全期間→「月ごとに戻る」で復帰できるように) */
 export function rememberMonthlyPeriod(mParam: string): void {
   if (!/^\d{4}-(0?[1-9]|1[0-2])$/.test(mParam)) return;
   try {
