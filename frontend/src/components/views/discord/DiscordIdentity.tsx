@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { paletteColor, proxiedDiscordUrl, type DiscordIdentity } from "@/lib/discord-assets";
 
 export type { DiscordIdentity };
@@ -55,6 +55,52 @@ export function nameplateBackgroundStyle(
   };
 }
 
+/** 動画ネームプレート (media/v1/collectibles-shop/{id}/video 形式) かどうか */
+export function isVideoNameplate(asset: string): boolean {
+  return /\/video(?:$|[?#])/.test(asset) || asset.includes("/media/v1/collectibles-shop/");
+}
+
+/**
+ * ネームプレート行の背景レイヤー (行コンテナに relative が必要)。
+ * 静画はCSS背景相当のdiv、動画は自動ループの<video>。動画が取得できない
+ * 場合は同名の静画 (static.png) にフォールバックする。
+ */
+export function NameplateLayer({
+  nameplate,
+  className = "",
+}: {
+  nameplate?: { asset: string; palette: string } | null;
+  className?: string;
+}) {
+  const [videoFailed, setVideoFailed] = useState(false);
+  if (!nameplate) return null;
+
+  if (isVideoNameplate(nameplate.asset) && !videoFailed) {
+    const staticUrl = proxiedDiscordUrl(nameplate.asset.replace(/\/video(?:$|[?#]).*$/, "/static.png"));
+    return (
+      <video
+        src={proxiedDiscordUrl(nameplate.asset) ?? undefined}
+        autoPlay
+        loop
+        muted
+        playsInline
+        aria-hidden="true"
+        onError={() => setVideoFailed(true)}
+        poster={staticUrl ?? undefined}
+        className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-right ${className}`}
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 ${className}`}
+      style={nameplateBackgroundStyle(nameplate)}
+    />
+  );
+}
+
 /** Discord風サーバータグチップ (バッジ + タグ文字) */
 export function ServerTagChip({
   tag,
@@ -68,7 +114,7 @@ export function ServerTagChip({
   if (!tag) return null;
   return (
     <span
-      className={`inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-1.5 align-middle ${className}`}
+      className={`relative inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-1.5 align-middle ${className}`}
       title={`サーバータグ: ${tag}`}
     >
       {badge && (
@@ -85,7 +131,7 @@ export function ServerTagChip({
 
 /** ネームプレート行上の表示名 */
 export function NameplateText({ name, className = "" }: { name: string; className?: string }) {
-  return <span className={`truncate font-bold text-foreground ${className}`}>{name}</span>;
+  return <span className={`relative truncate font-bold text-foreground ${className}`}>{name}</span>;
 }
 
 /** Discord本物のサーバーブーストアイコン (GuildBoost) */
@@ -108,7 +154,7 @@ export function BoostIcon({ className = "" }: { className?: string }) {
 export function BoostBadge({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center align-middle text-pink-500 ${className}`}
+      className={`relative inline-flex shrink-0 items-center align-middle text-pink-500 ${className}`}
       title="サーバーブースター"
     >
       <BoostIcon className="h-3.5 w-3.5" />

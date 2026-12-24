@@ -12,7 +12,7 @@ import {
   NameplateText,
   ServerTagChip,
   UserAvatar,
-  nameplateBackgroundStyle,
+  NameplateLayer,
 } from "./discord/DiscordIdentity";
 import DeltaBadge, { deltaRate } from "./DeltaBadge";
 import { Avatar } from "./RankTopCard";
@@ -193,16 +193,16 @@ export default function MembersView({
                       <div role="cell" className="min-w-0 py-2">
                         <Link
                           href={`/members/${row.user_id}?m=${period.key}`}
-                          style={nameplateBackgroundStyle(row.nameplate)}
-                          className="inline-flex max-w-full items-center gap-2.5 rounded-xl px-2 py-1.5"
+                          className="relative inline-flex max-w-full items-center gap-2.5 overflow-hidden rounded-xl px-2 py-1.5"
                         >
+                          <NameplateLayer nameplate={row.nameplate} className="rounded-xl" />
                           <Avatar
                             src={row.avatar}
                             fallbackSrc={row.avatar_fallback}
-                            className="h-9 w-9"
+                            className="relative h-9 w-9"
                             alt=""
                           />
-                          <span className="min-w-0">
+                          <span className="relative min-w-0">
                             <span className="flex items-center gap-1.5">
                               <NameplateText name={row.display_name} className="max-w-40 text-sm" />
                               <ServerTagChip

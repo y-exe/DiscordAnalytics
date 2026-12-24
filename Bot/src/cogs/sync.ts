@@ -33,11 +33,29 @@ const USERS_UPSERT_PREFIX = `
   INSERT INTO users (user_id, display_name, username, avatar_url, avatar_decoration_url, nameplate_asset, nameplate_palette, primary_guild_tag, primary_guild_badge_url)
   VALUES`;
 
+/**
+ * ネームプレートは Discord の仕様上、ショップ版 (動画型 media/v1/...) が REST API に
+ * 露出しないため、手動登録した行が null で上書きされないよう保護する。
+ */
+const KEEP_VIDEO_NAMEPLATE_ASSET = `
+CASE
+        WHEN EXCLUDED.nameplate_asset IS NOT NULL THEN EXCLUDED.nameplate_asset
+        WHEN users.nameplate_asset LIKE '%/media/v1/%' THEN users.nameplate_asset
+        ELSE EXCLUDED.nameplate_asset
+      END
+  `;
+const KEEP_VIDEO_NAMEPLATE_PALETTE = `
+CASE
+        WHEN EXCLUDED.nameplate_asset IS NOT NULL THEN EXCLUDED.nameplate_palette
+        WHEN users.nameplate_asset LIKE '%/media/v1/%' THEN users.nameplate_palette
+        ELSE EXCLUDED.nameplate_palette
+      END
+  `;
 const USERS_UPSERT_SUFFIX = `
   ON CONFLICT (user_id) DO UPDATE
   SET display_name = EXCLUDED.display_name, username = EXCLUDED.username, avatar_url = EXCLUDED.avatar_url,
-      avatar_decoration_url = EXCLUDED.avatar_decoration_url, nameplate_asset = EXCLUDED.nameplate_asset,
-      nameplate_palette = EXCLUDED.nameplate_palette, primary_guild_tag = EXCLUDED.primary_guild_tag,
+      avatar_decoration_url = EXCLUDED.avatar_decoration_url, nameplate_asset = ${KEEP_VIDEO_NAMEPLATE_ASSET},
+      nameplate_palette = ${KEEP_VIDEO_NAMEPLATE_PALETTE}, primary_guild_tag = EXCLUDED.primary_guild_tag,
       primary_guild_badge_url = EXCLUDED.primary_guild_badge_url`;
 
 const USERS_UPSERT_NO_CONFLICT_SUFFIX = `
@@ -191,11 +209,17 @@ function avatarDecorationUrl(asset: string | null): string | null {
 }
 
 /**
- * ネームプレートのassetパス (末尾に/) を静画CDN URLへ変換する。
+ * ネームプレートのassetパスをCDN URLへ変換する。
  * 例: nameplates/forest/forest_bat/ → .../assets/collectibles/nameplates/forest/forest_bat/static.png
+ * 動画ネームプレート (collectibles-shop/{id}/) は media/v1 配下の動画URL。
+ * 例: collectibles-shop/1417311919378796554/ → .../media/v1/collectibles-shop/1417311919378796554/video
  */
 function nameplateAsset(asset: string | null): string | null {
   if (!asset) return null;
+  const shopMatch = asset.match(/^collectibles-shop\/(\d+)/);
+  if (shopMatch) {
+    return `https://cdn.discordapp.com/media/v1/collectibles-shop/${shopMatch[1]}/video`;
+  }
   const normalized = asset.endsWith("/") ? asset : `${asset}/`;
   return `https://cdn.discordapp.com/assets/collectibles/${normalized}static.png`;
 }

@@ -6,7 +6,7 @@ import {
   NameplateText,
   ServerTagChip,
   UserAvatar,
-  nameplateBackgroundStyle,
+  NameplateLayer,
   type DiscordIdentity,
 } from "./discord/DiscordIdentity";
 
@@ -144,9 +144,9 @@ export default function RankTopCard({
                 {badge}
                 <span className="flex min-w-0 flex-1 overflow-hidden">
                   <span
-                    style={nameplateBackgroundStyle(item.nameplate)}
-                    className="inline-flex min-h-9 min-w-0 max-w-full items-center gap-1.5 rounded-lg px-1.5 py-0.5"
+                    className="relative inline-flex min-h-9 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-lg px-1.5 py-0.5"
                   >
+                    <NameplateLayer nameplate={item.nameplate} className="rounded-lg" />
                     {/* 日付などユーザー以外のエントリー (avatar/decoration未指定) はアイコンなしで表示 */}
                     {(item.avatar !== undefined || item.avatar_decoration !== undefined) && (
                       <UserAvatar user={item} size={32} />

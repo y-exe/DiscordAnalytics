@@ -21,6 +21,10 @@ const ALLOWED_PATH =
   /^(?:avatars|embed\/avatars|clan-badges|banners|avatar-decoration-presets|nameplates|role-icons|emojis|assets\/collectibles)\/[A-Za-z0-9_~!$&'()*+,;=:@.%-]+(?:\/[A-Za-z0-9_~!$&'()*+,;=:@.%-]+)*\.(?:png|webp|gif|jpe?g|apng)$/;
 
 /** 上流へ素通ししてよいクエリパラメータ (サイズ指定などDiscord CDNの公式パラメータ) */
+/** 動画ネームプレート (collectibles shop商品)。静画 static.png と動画 video のみ許可 */
+const ALLOWED_MEDIA_V1_PATH = /^media\/v1\/collectibles-shop\/\d+\/(?:video|static\.png)$/;
+
+/** 上流へ素通ししてよいクエリパラメータ (サイズ指定などDiscord CDNの公式パラメータ) */
 const ALLOWED_QUERY_KEY = /^(?:size|publisher_restricted|passthrough)$/;
 
 /** メモリキャッシュ: 合計128MiBまで (メモリ1Gi制限の~12%)。TTL 24時間 */
@@ -118,7 +122,7 @@ export function register(app: Hono<AppEnv>, h: RouteHelpers): void {
     // パストラバーサルと許可外アセットを拒否 (open proxy化を防ぐ)
     // NOTE: "buffering..." のような ".." を含むslugが実在するためセグメント単位で判定する
     const isTraversal = relPath.split("/").some((s) => s === "." || s === "..");
-    if (isTraversal || !ALLOWED_PATH.test(relPath)) {
+    if (isTraversal || (!ALLOWED_PATH.test(relPath) && !ALLOWED_MEDIA_V1_PATH.test(relPath))) {
       return c.text("Not Found", 404);
     }
     // 帯域のabuse対策 (NGINX側でキャッシュするため実質は初回のみ到達)

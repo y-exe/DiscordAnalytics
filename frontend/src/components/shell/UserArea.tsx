@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { LogIn } from "lucide-react";
 import {
   BoostBadge,
+  NameplateLayer,
   ServerTagChip,
   UserAvatar,
-  nameplateBackgroundStyle,
 } from "@/components/views/discord/DiscordIdentity";
 import { fetchAPI } from "@/lib/api";
 import type { GuildBrand } from "./AppShell";
@@ -169,9 +169,9 @@ export default function UserArea({ guild }: { guild: GuildBrand }) {
           type="button"
           onClick={() => setConfirmOpen(true)}
           title="ログアウト"
-          style={nameplateBackgroundStyle(profile?.nameplate)}
-          className="flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sidebar-hover"
+          className="relative flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sidebar-hover"
         >
+          <NameplateLayer nameplate={profile?.nameplate} className="rounded-xl" />
           {/* メンバー一覧と同様: アバター+装飾・タグ・ブーストを表示する */}
           <UserAvatar
             user={{
@@ -182,7 +182,7 @@ export default function UserArea({ guild }: { guild: GuildBrand }) {
             }}
             size={40}
           />
-          <span className="min-w-0 flex-1">
+          <span className="relative min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               <span className="block truncate text-xs font-bold text-sidebar-text-strong">
                 {profile?.display_name || user.name || "ログイン中"}
